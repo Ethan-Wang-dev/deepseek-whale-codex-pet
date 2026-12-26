@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>给 Orca 与 Codex 用的「大肥鱼」9 态响应式桌面宠物包</strong><br>
-  <sub>A 9-state reactive DaFeiYu (大肥鱼) <code>.codex-pet</code> bundle for Orca &amp; Codex — 1.0× real-time pacing, seamless loops, clean alpha.</sub>
+  <sub>A 9-state reactive DaFeiYu (大肥鱼) <code>.codex-pet</code> bundle for Orca &amp; Codex — unified baseline, cut-free 1.0× loops, smooth transitions, clean alpha.</sub>
 </p>
 
 <p align="center">
@@ -23,11 +23,11 @@
 
 ## 特点
 
-- **随 Agent 状态自动切换 9 种动作**：空闲呼吸、写代码敲键盘、等待确认思考冒泡、完成庆祝、悬停爱心跃动、左右拖拽悬空扑腾、打招呼与报错委屈。
-- **原速 1.0× 丝滑无缝循环**：从高清透明 VP9 源动画按 12fps 连续帧切片，算法自动挑选首尾误差最小的循环窗口，无快进抽搐和生硬跳帧。
-- **轻量化 GPU 友好**：单张 `7200×1800` RGBA WebP 精灵图（约 3.9 MB，严格 ≤8192px 纹理上限），Intel / Apple Silicon Mac 与 Windows 流畅运行。
-- **附带 3 个单动作独立动图**：[`standalone/`](standalone/) 目录提供 `idle.webp`（待机呼吸）、`coding.webp`（写代码）、`eat-token.webp`（吃 Token），支持直接一键上传单图。
-- **全流程开源可复现**：附带 [`scripts/build_bundle.py`](scripts/build_bundle.py)，可基于上游开源动作自由替换任意状态并自动校验打包。
+- **随 Agent 状态自动切换 9 种动作**：空闲呼吸、写代码敲键盘、等待确认思考冒泡、完成光环庆祝、悬停爱心跃动、左右拖拽悬空扑腾、元气招手与报错委屈。
+- **零跳剪 + 统一基线平滑过渡**：所有 9 态动作均采用统一舞台取景框与脚底基线对齐，状态切换时人物不忽大忽小、不上下瞬移；循环段严格避开原视频硬切点，并对往返转折帧做了缓动节奏微调。
+- **原速 1.0× 轻量化图集**：单张 `6800×1800` RGBA WebP 精灵图（严格 ≤8192px GPU 纹理上限），去边缘杂边透明底，深色与浅色主题均干净贴合。
+- **支持双格式一键构建**：[`scripts/build_bundle.py`](scripts/build_bundle.py) 默认生成高帧率 Orca 包，也可通过 `--format codex-v1` 一键导出标准 Codex V1（`1536×1872`）图集。
+- **附带 3 个单动作独立动图**：[`standalone/`](standalone/) 目录提供 `idle.webp`（待机呼吸）、`coding.webp`（写代码）、`eat-token.webp`（吃 Token），支持直接上传单图。
 
 ---
 
@@ -46,7 +46,7 @@
 > 导入 9 态包请选择 **「导入 .codex-pet 包…」**，不要选「上传您自己的图片」，否则会把整张精灵图当成一张静态大图显示。
 
 > [!TIP]
-> **更新宠物包时**：Orca 会在内部保存一份副本。先在宠物菜单中删除旧宠物，再重新导入新版文件夹。
+> **从旧版升级时**：Orca 会在内部保存一份副本。先在宠物菜单中删除旧宠物，再重新导入新版文件夹。
 
 ### 方式二：直接上传单动作动图
 
@@ -63,17 +63,17 @@
   <img src="media/moods.png" alt="大肥鱼 9 种状态动作预览" width="640">
 </p>
 
-| 状态 Key | 触发时机 (Orca) | 动作表现 | 节奏 |
+| 状态 Key | 触发时机 (Orca) | 动作表现 | 循环策略与节奏 |
 | --- | --- | --- | --- |
-| `idle` | 无 Agent 运行（空闲） | 温柔待机呼吸眨眼 | 36 帧 · 110ms/帧（舒缓 0.75×） |
-| `running` | Agent 正在工作 | 抱着小笔记本认真敲代码 | 36 帧 · 85ms/帧 |
-| `waiting` | Agent 阻塞等待确认 | 歪头托下巴冒 `?` 思考冒泡 | 36 帧 · 95ms/帧 |
-| `review` | Agent 完成任务待验收 | 雀跃庆祝 | 36 帧 · 85ms/帧 |
-| `jumping` | 鼠标悬停到宠物身上 | 满屏爱心开心跃动 | 30 帧 · 83ms/帧 |
-| `running-right` | 鼠标向右拖动 | 向右拎起悬空扑腾 | 30 帧 · 83ms/帧 |
-| `running-left` | 鼠标向左拖动 | 向左镜像拎起悬空扑腾 | 30 帧 · 83ms/帧 |
-| `waving` | 问候动作槽位 | 张开双手元气招手 | 32 帧 · 85ms/帧 |
-| `failed` | 报错 / 异常状态槽位 | 垂头叹气滴冷汗 | 36 帧 · 95ms/帧 |
+| `idle` | 无 Agent 运行（空闲） | 温柔待机呼吸 + 轻眨眼 | 31 帧无缝循环 · 110ms/帧 |
+| `running` | Agent 正在工作 | 抱着小笔记本认真敲代码 | 31 帧无缝循环 · 85ms/帧 |
+| `waiting` | Agent 阻塞等待确认 | 歪头托下巴冒 `?` 与思考泡泡 | 34 帧缓动往返 · 95ms/帧 |
+| `review` | Agent 完成任务待验收 | 头顶发光光环雀跃庆祝 | 22 帧缓动往返 · 86ms/帧 |
+| `jumping` | 鼠标悬停到宠物身上 | 满屏红心开心跃动 | 26 帧缓动往返 · 82ms/帧 |
+| `running-right` | 鼠标向右拖动 | 向右拎起悬空扑腾 | 24 帧缓动往返 · 82ms/帧 |
+| `running-left` | 鼠标向左拖动 | 向左镜像拎起悬空扑腾 | 24 帧缓动往返 · 82ms/帧 |
+| `waving` | 问候动作槽位 | 张开双手元气招手 | 24 帧无缝循环 · 85ms/帧 |
+| `failed` | 报错 / 异常状态槽位 | 垂头叹气冒红 `✕` 与冷汗 | 30 帧缓动往返 · 95ms/帧 |
 
 ---
 
@@ -84,16 +84,20 @@
 ```bash
 pip install pillow numpy
 
-# 从上游 MIT 仓库自动拉取透明源视频并重新生成、校验 .codex-pet 包
+# 1) 生成高帧率 Orca .codex-pet 包（默认）
 python3 scripts/build_bundle.py --download-upstream --output-dir ./dafeiyu.codex-pet
+
+# 2) 生成标准 Codex V1 (1536x1872) .codex-pet 包
+python3 scripts/build_bundle.py --download-upstream --format codex-v1 --output-dir ./dafeiyu-v1.codex-pet
 ```
 
-想换其他动作（比如把空闲换成「吃白饭」「摸鱼睡觉」「撸猫」等），直接修改 [`scripts/build_bundle.py`](scripts/build_bundle.py) 中的 `UPSTREAM_CLIPS` 映射表再重新运行即可。
+想替换其他动作（比如把空闲换成「吃白饭」「摸鱼睡觉」等），修改 [`scripts/build_bundle.py`](scripts/build_bundle.py) 中的 `UPSTREAM_CLIPS` 与 `ORCA_ROW_SPECS` 再重新运行即可。
 
 ---
 
 ## 致谢与协议
 
-- 本项目打包脚本与工程文件以 **MIT License** 开源，详见 [`LICENSE`](LICENSE)。
-- 透明底源动画素材改编自 **[PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)**（MIT License），完整上游版权声明见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。
-- 「大肥鱼」为开源及社区共创的同人形象（源起 B 站 UP 主「上善无形」「ZipZipPipe」及 DSH 社区共创），本项目为**非官方二创衍生**，与 DeepSeek、Stably / Orca 无官方隶属关系，仅供个人桌面美化与非商业交流。
+- **代码与打包脚本**：采用 **MIT License** 开源，详见 [`LICENSE`](LICENSE)。
+- **角色形象与动画素材**：衍生改编自 **[PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)**（项目代码 MIT），底层「大肥鱼」社区角色形象遵循 **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)**（署名—非商业性使用—相同方式共享，**禁止商用**），社区开源授权说明见 [B 站声明](https://www.bilibili.com/opus/1247156596114456581)。
+- **创作者署名**：原型创作者 B 站 [@上善无形](https://space.bilibili.com/4456176)，形象设定创作者 B 站 [@ZipZipPipe](https://space.bilibili.com/4168597)，透明动画上游仓 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)。完整版权与许可原文见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。
+- **非官方声明**：本项目为非官方社区衍生作品，与 DeepSeek、Stably / Orca 无隶属或背书关系，仅供个人桌面美化与非商业交流。

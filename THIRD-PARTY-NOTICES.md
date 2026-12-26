@@ -1,12 +1,12 @@
 # Third-Party Notices & Attribution
 
-This repository packages a `.codex-pet` spritesheet bundle and build toolchain derived from open-source community assets.
+This repository packages a `.codex-pet` spritesheet bundle and build toolchain derived from open-source community assets. **Code and build scripts in this repository are licensed under MIT; character artwork and derived spritesheet imagery are governed by CC BY-NC-SA 4.0 (non-commercial use only).**
 
-## 1. Animation Assets — `PC2005-cloud/dsh-pet`
+## 1. Upstream Animation Assets — `PC2005-cloud/dsh-pet`
 
 - **Repository**: https://github.com/PC2005-cloud/dsh-pet
-- **License**: MIT License
-- **Copyright**: Copyright (c) 2026 PC2005-cloud
+- **Code License**: MIT License (`Copyright (c) 2026 PC2005-cloud`)
+- **Character Artwork License**: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) (Attribution-NonCommercial-ShareAlike 4.0 International)
 
 Original MIT license text from `PC2005-cloud/dsh-pet`:
 
@@ -34,8 +34,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 2. Character Origin & Non-Affiliation
+## 2. Character Origin, Attribution Chain & CC BY-NC-SA 4.0
 
-- 「大肥鱼」(DaFeiYu) is a community fan-created mascot inspired by the DeepSeek whale logo (originating from community creators on Bilibili including 上善无形, ZipZipPipe, and the broader DSH community).
+「大肥鱼」(DaFeiYu) is a community-created fan character inspired by the DeepSeek logo:
+
+- **Prototype creator**: Bilibili [@上善无形](https://space.bilibili.com/4456176)
+- **Design creator**: Bilibili [@ZipZipPipe](https://space.bilibili.com/4168597)
+- **Transparent animation source**: [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)
+- **Community open-license notice**: https://www.bilibili.com/opus/1247156596114456581
+- **License**: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) — requires attribution, prohibits commercial use, and requires derivatives to be shared under the same license.
+
+## 3. Non-Affiliation
+
 - This project is **unofficial** and is not affiliated with, endorsed by, or sponsored by DeepSeek or Stably / Orca.
-- Intended for personal desktop customization and non-commercial community sharing.
+- Intended solely for personal desktop customization and non-commercial community sharing.
