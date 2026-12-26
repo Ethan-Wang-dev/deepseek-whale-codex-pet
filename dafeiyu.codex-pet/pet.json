@@ -1,7 +1,7 @@
 {
-  "id": "deepseek-whale-girl",
-  "displayName": "DeepSeek Whale Girl · 大肥鱼娘",
-  "description": "DeepSeek Whale Girl (大肥鱼娘) 9-state reactive desktop pet for Orca & Codex, adapted from PC2005-cloud/dsh-pet (MIT) with true 1.0x seamless loop framing.",
+  "id": "dafeiyu",
+  "displayName": "大肥鱼",
+  "description": "大肥鱼 9 态响应式桌宠包（适配 Orca / Codex），改编自 PC2005-cloud/dsh-pet（MIT），原速无缝循环。",
   "spritesheetPath": "spritesheet.webp",
   "frame": {
     "width": 200,

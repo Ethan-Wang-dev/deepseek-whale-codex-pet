@@ -13,8 +13,8 @@ Requirements:
   - ffmpeg with libvpx-vp9 support
 
 Usage:
-  python3 scripts/build_bundle.py --input-dir ./webm_clips --output-dir ./deepseek-whale-girl.codex-pet
-  python3 scripts/build_bundle.py --download-upstream --output-dir ./deepseek-whale-girl.codex-pet
+  python3 scripts/build_bundle.py --input-dir ./webm_clips --output-dir ./dafeiyu.codex-pet
+  python3 scripts/build_bundle.py --download-upstream --output-dir ./dafeiyu.codex-pet
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ def validate_bundle(bundle_dir: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build DeepSeek Whale Girl .codex-pet bundle")
+    parser = argparse.ArgumentParser(description="Build 大肥鱼 .codex-pet bundle")
     parser.add_argument("--input-dir", type=Path, help="Folder containing <key>.webm source clips")
     parser.add_argument(
         "--download-upstream",
@@ -219,7 +219,7 @@ def main() -> None:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("deepseek-whale-girl.codex-pet"),
+        default=Path("dafeiyu.codex-pet"),
         help="Destination .codex-pet folder",
     )
     parser.add_argument("--frame-size", type=int, default=200, help="Square frame size in px (default: 200)")
@@ -259,11 +259,10 @@ def main() -> None:
 
         sheet.save(args.output_dir / "spritesheet.webp", format="WEBP", quality=90, method=4)
         pet_json = {
-            "id": "deepseek-whale-girl",
-            "displayName": "DeepSeek Whale Girl · 大肥鱼娘",
+            "id": "dafeiyu",
+            "displayName": "大肥鱼",
             "description": (
-                "DeepSeek Whale Girl (大肥鱼娘) 9-state reactive desktop pet for Orca & Codex, "
-                "adapted from PC2005-cloud/dsh-pet (MIT) with true 1.0x seamless loop framing."
+                "大肥鱼 9 态响应式桌宠包（适配 Orca / Codex），改编自 PC2005-cloud/dsh-pet（MIT），原速无缝循环。"
             ),
             "spritesheetPath": "spritesheet.webp",
             "frame": {"width": args.frame_size, "height": args.frame_size},

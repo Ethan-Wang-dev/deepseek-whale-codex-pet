@@ -36,6 +36,6 @@ SOFTWARE.
 
 ## 2. Character Origin & Non-Affiliation
 
-- The "DeepSeek Whale Girl / 蓝色大肥鱼娘" persona is a community fan-created mascot inspired by the DeepSeek whale logo (originating from community creators on Bilibili including 上善无形, ZipZipPipe, and the broader DSH community).
+- 「大肥鱼」(DaFeiYu) is a community fan-created mascot inspired by the DeepSeek whale logo (originating from community creators on Bilibili including 上善无形, ZipZipPipe, and the broader DSH community).
 - This project is **unofficial** and is not affiliated with, endorsed by, or sponsored by DeepSeek or Stably / Orca.
 - Intended for personal desktop customization and non-commercial community sharing.
