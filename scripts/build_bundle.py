@@ -50,6 +50,7 @@ UPSTREAM_CLIPS: dict[str, str] = {
     "waving": "点击回应-元气挥手.webm",
     "failed": "工作状态-垂头叹气冒汗.webm",
     "drag": "被鼠标拖拽悬空反馈.webm",
+    "run_left_profile": "原地左转奔跑.webm",
 }
 
 # Unified 328x328 stage crop box on 640x360 upstream frames (centered at x=320, feet at y~330).
@@ -74,16 +75,17 @@ ORCA_ROW_SPECS = [
 
 # Standard Codex V1 slot counts (8x9 grid of 192x208 = 1536x1872):
 # (state_name, clip_key, explicit_1idx_frames, mirror_h)
+# Note: `run_left_profile` is a true side-profile left-running cycle (`running-right` mirrors it).
 CODEX_V1_SPECS = [
-    ("idle", "idle", [3, 9, 17, 22, 27, 33], False),                    # 6f: open -> gentle blink -> open
-    ("running-right", "drag", [36, 38, 40, 42, 44, 46, 44, 40], True),  # 8f: smooth dangling cycle (right)
-    ("running-left", "drag", [36, 38, 40, 42, 44, 46, 44, 40], False),  # 8f: smooth dangling cycle (left)
-    ("waving", "waving", [44, 49, 55, 61], False),                      # 4f: upbeat two-hand wave
-    ("jumping", "jumping", [55, 58, 61, 64, 60], False),                # 5f: full-heart happy bounce
-    ("failed", "failed", [31, 34, 37, 40, 43, 46, 41, 36], False),      # 8f: red X + cold sweat sigh
-    ("waiting", "waiting", [62, 66, 70, 74, 78, 70], False),            # 6f: ? + floating thought bubbles
-    ("running", "running", [32, 38, 44, 50, 56, 44], False),            # 6f: typing on laptop
-    ("review", "review", [54, 57, 60, 63, 65, 59], False),              # 6f: glowing angel halo cheer
+    ("idle", "idle", [3, 9, 17, 22, 27, 33], False),                                # 6f: open -> gentle blink -> open
+    ("running-right", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], True),  # 8f: side-profile run right
+    ("running-left", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], False),  # 8f: side-profile run left
+    ("waving", "waving", [44, 49, 55, 61], False),                                  # 4f: upbeat two-hand wave
+    ("jumping", "jumping", [55, 58, 61, 64, 60], False),                            # 5f: full-heart happy bounce
+    ("failed", "failed", [31, 34, 37, 40, 43, 46, 41, 36], False),                  # 8f: red X + cold sweat sigh
+    ("waiting", "waiting", [62, 66, 70, 74, 78, 70], False),                        # 6f: ? + floating thought bubbles
+    ("running", "running", [32, 38, 44, 50, 56, 44], False),                        # 6f: typing on laptop
+    ("review", "review", [54, 57, 60, 63, 65, 59], False),                          # 6f: glowing angel halo cheer
 ]
 
 
