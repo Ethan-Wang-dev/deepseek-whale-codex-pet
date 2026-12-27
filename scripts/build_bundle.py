@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
-"""Build a 9-state reactive `.codex-pet` spritesheet bundle from transparent VP9 `.webm` clips.
+"""Build a 9-state multi-act `.codex-pet` spritesheet bundle from transparent VP9 `.webm` clips.
 
-Features:
-- Decodes VP9 alpha channels via ffmpeg (`-c:v libvpx-vp9`) at true 1.0x speed (12 fps)
-- Uses verified cut-free seamless / ping-pong loops with subtle ease-in/ease-out turnaround pacing
-- Applies a unified stage crop box across all 9 states so character scale and foot baseline stay
-  rock-steady with zero scale-popping during state transitions
-- Supports both high-FPS Orca bundles (default, 200x200 tiles, GPU-safe <=8192px) and standard
-  Codex V1 bundles (`--format codex-v1`, 1536x1872, 8x9 grid of 192x208 tiles)
-- Validates the resulting `pet.json` + RIFF/VP8X WebP spritesheet against Orca / Codex rules
+Features (v1.2.0):
+- Decodes VP9 alpha channels via ffmpeg (`-c:v libvpx-vp9`) at 12 fps
+- Packs 13 curated animations into 9 reactive states with multi-act storytelling:
+  * idle: calm breathing/blink -> whale bubbles -> petting orange kitten -> cozy big stretch
+  * running: laptop coding -> munching glowing blue Token orbs
+  * review: glowing angel halo celebration -> blooming golden fireworks
+  * jumping (hover): gentle lead-in red-heart bounce -> shy blush smile
+  * waiting: smooth neutral lead-in -> `?` & pastel thought bubbles
+  * running-right / running-left: true side-profile alternating-leg run on the same foot baseline
+  * failed: red X + cold sweat sigh -> dizzy orbiting stars
+  * waving: smooth neutral lead-in -> energetic two-hand wave
+- Uses 180x180 tiles (45 cols = 8100x1620, strictly <=8192px GPU limit) matching Orca's default
+  180px display size 1:1 (2.0x integer scale on 2x Retina) to eliminate `imageRendering: pixelated`
+  nearest-neighbor shimmering
+- Uses unified 328x328 stage framing + 1-frame 50% alpha-blend crossfade bridges at clip boundaries
+- Supports both high-FPS Orca bundles (default) and standard Codex V1 (`--format codex-v1`, 1536x1872)
 
 Requirements:
   - Python 3.9+, Pillow, NumPy
   - ffmpeg with libvpx-vp9 support
-
-Usage:
-  python3 scripts/build_bundle.py --input-dir ./webm_clips --output-dir ./dafeiyu.codex-pet
-  python3 scripts/build_bundle.py --download-upstream --output-dir ./dafeiyu.codex-pet
-  python3 scripts/build_bundle.py --download-upstream --format codex-v1 --output-dir ./dafeiyu-v1.codex-pet
 """
 
 from __future__ import annotations
@@ -43,54 +46,155 @@ UPSTREAM_WEBM_BASE = (
 
 UPSTREAM_CLIPS: dict[str, str] = {
     "idle": "待机呼吸休闲.webm",
+    "bubbles": "鲸鱼吐泡泡特效.webm",
+    "pet_cat": "撸猫.webm",
+    "stretch": "超大伸懒腰.webm",
     "running": "写代码.webm",
+    "eat_token": "吃Token.webm",
     "waiting": "工作状态-思考冒泡.webm",
     "review": "工作状态-雀跃庆祝.webm",
+    "fireworks": "放烟花.webm",
     "jumping": "点击回应-开心跃动.webm",
+    "shy": "点击回应-害羞惊讶.webm",
     "waving": "点击回应-元气挥手.webm",
     "failed": "工作状态-垂头叹气冒汗.webm",
-    "drag": "被鼠标拖拽悬空反馈.webm",
+    "dizzy": "碰撞回应-眩晕扶额.webm",
     "run_left_profile": "原地左转奔跑.webm",
 }
 
 # Unified 328x328 stage crop box on 640x360 upstream frames (centered at x=320, feet at y~330).
-# Using a single shared stage across all 9 states eliminates character scale popping and baseline
-# jumps when switching between idle, coding, waiting, review, jumping, and dragging.
+# Keeps character scale and foot baseline identical across all 9 states (including drag/run!).
 STAGE_CROP_BOX = (156, 12, 484, 340)
 
-# Curated, cut-free 1-indexed frame windows verified on 12fps decoded upstream clips:
-# (state_name, clip_key, loop_mode, start_1idx, end_1idx, base_ms, turnaround_extra_ms, mirror_h)
-# Note: upstream `drag` naturally leans left, so `running-right` mirrors it and `running-left` keeps original.
-ORCA_ROW_SPECS = [
-    ("idle", "idle", "seamless", 3, 33, 110, 0, False),           # 31f: calm breathing + gentle blink
-    ("running-right", "drag", "pingpong", 36, 48, 82, 16, True),  # 24f: right-drag dangling kicks
-    ("running-left", "drag", "pingpong", 36, 48, 82, 16, False),  # 24f: left-drag dangling kicks
-    ("waving", "waving", "seamless", 44, 67, 85, 0, False),       # 24f: energetic two-hand wave
-    ("jumping", "jumping", "pingpong", 54, 67, 82, 20, False),    # 26f: joyful bounce with red hearts
-    ("failed", "failed", "pingpong", 31, 46, 95, 22, False),      # 30f: sighing with red X & cold sweat
-    ("waiting", "waiting", "pingpong", 61, 78, 95, 20, False),    # 34f: thinking with ? & bubbles
-    ("running", "running", "seamless", 31, 61, 85, 0, False),     # 31f: coding on laptop
-    ("review", "review", "pingpong", 54, 65, 86, 22, False),      # 22f: glowing halo celebration
+
+def _sample(start: int, end: int, count: int) -> list[int]:
+    if count <= 1:
+        return [start]
+    return [round(start + (end - start) * i / (count - 1)) for i in range(count)]
+
+
+# Each Orca v1.2.0 row is a sequence of clean, ghost-free clip segments anchored on the shared
+# neutral standing pose so multi-act transitions and state switches stay sharp and smooth:
+#   ("clip", clip_key, frame_1idx_list, durations_ms_list, mirror_h)
+# Max column budget: 45 frames @ 180x180 = 8100px width (<=8192 GPU-safe).
+ORCA_V12_ROWS: list[tuple[str, list[tuple]]] = [
+    # Row 0: idle (45 frames, ~7.4s 4-beat daily life theater, zero ghost frames)
+    (
+        "idle",
+        [
+            # Act 1: calm breathing + gentle blink (~2.1s)
+            ("clip", "idle", [3, 9, 15, 20, 24, 28, 33], [260, 240, 210, 170, 170, 220, 250], False),
+            # Act 2: blowing translucent whale bubbles (~1.6s, neutral -> puff -> float -> neutral)
+            ("clip", "bubbles", [10, 18, 24, 30, 36, 42, 48, 54, 60, 68, 78, 92], [115] * 12, False),
+            # Calm rest beat (~0.55s)
+            ("clip", "idle", [3, 10], [280, 260], False),
+            # Act 3: cuddling & petting the fluffy orange kitten (~1.7s, neutral -> cuddle -> neutral)
+            ("clip", "pet_cat", [6, 13, 20, 28, 36, 46, 56, 66, 74, 80, 88, 96], [130] * 12, False),
+            # Act 4: cozy big arms-wide yawn stretch (~1.5s, neutral -> stretch -> neutral)
+            ("clip", "stretch", [10, 18, 26, 34, 44, 52, 60, 68, 76, 84, 92, 98], [120] * 12, False),
+        ],
+    ),
+    # Row 1: running-right (18 frames, seamless seam=2.64 true side-profile run right, same foot baseline)
+    (
+        "running-right",
+        [
+            ("clip", "run_left_profile", list(range(26, 44)), [82] * 18, True),
+        ],
+    ),
+    # Row 2: running-left (18 frames, seamless seam=2.64 true side-profile run left, same foot baseline)
+    (
+        "running-left",
+        [
+            ("clip", "run_left_profile", list(range(26, 44)), [82] * 18, False),
+        ],
+    ),
+    # Row 3: waving (28 frames, smooth lift lead-in -> energetic two-hand greeting -> settle)
+    (
+        "waving",
+        [
+            ("clip", "waving", [18, 24, 30, 36], [90, 85, 85, 85], False),
+            ("clip", "waving", list(range(44, 68)), [85] * 24, False),
+        ],
+    ),
+    # Row 4: jumping (38 frames, gentle neutral lead-in -> red-heart joy -> shy blush smile -> settle)
+    (
+        "jumping",
+        [
+            # Smooth lead-in & joyful red-heart bounce (strictly after f44 cut)
+            ("clip", "jumping", [45, 47, 49, 51, 53], [78, 78, 82, 82, 84], False),
+            ("clip", "jumping", list(range(54, 68)) + [65, 68, 71, 74, 77], [84] * 19, False),
+            # Cute shy blush reaction before gently settling back to standing
+            ("clip", "shy", [6, 12, 18, 26, 36, 48, 60, 70, 78, 86, 94, 102, 110, 118], [105] * 14, False),
+        ],
+    ),
+    # Row 5: failed (36 frames, smooth lead-in -> red X & cold sweat sigh -> dizzy orbiting stars -> settle)
+    (
+        "failed",
+        [
+            ("clip", "failed", [18, 24, 28], [95, 95, 95], False),
+            ("clip", "failed", list(range(31, 47)) + [48, 51, 54], [95] * 19, False),
+            ("clip", "dizzy", [6, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 54, 62, 72], [100] * 14, False),
+        ],
+    ),
+    # Row 6: waiting (38 frames, smooth neutral -> head tilt -> `?` & pastel bubbles -> gentle fade out)
+    (
+        "waiting",
+        [
+            ("clip", "waiting", [12, 18, 24, 34, 46, 54], [95] * 6, False),
+            (
+                "clip",
+                "waiting",
+                list(range(61, 79)) + [76, 72, 68, 64, 78, 84, 90, 96, 101, 106, 110, 114],
+                [95] * 30,
+                False,
+            ),
+            ("clip", "waiting", [116, 118], [95, 95], False),
+        ],
+    ),
+    # Row 7: running (45 frames, ~4.7s: smooth laptop coding -> graceful stow -> munching glowing blue Tokens!)
+    (
+        "running",
+        [
+            ("clip", "running", [4, 10, 16, 22], [85] * 4, False),
+            ("clip", "running", _sample(26, 76, 18), [95] * 18, False),
+            ("clip", "running", [90, 104, 112, 118], [90] * 4, False),
+            ("clip", "eat_token", [4, 10, 16, 22, 28, 34, 40, 46, 52, 58, 64, 70, 76, 82, 88, 94, 100, 106, 114], [105] * 19, False),
+        ],
+    ),
+    # Row 8: review (45 frames, ~4.6s: neutral -> glowing angel halo -> sparkler twirl -> blooming fireworks -> settle!)
+    (
+        "review",
+        [
+            ("clip", "review", [51, 52, 53], [85] * 3, False),
+            ("clip", "review", list(range(54, 66)) + [64, 62, 66, 68, 70, 74], [90] * 18, False),
+            (
+                "clip",
+                "fireworks",
+                [4, 12, 20, 28, 38, 48, 56, 62, 66, 70, 74, 78, 82, 86, 90, 94, 98, 102, 106, 110, 114, 118, 120, 121],
+                [100] * 24,
+                False,
+            ),
+        ],
+    ),
 ]
 
 # Standard Codex V1 slot counts (8x9 grid of 192x208 = 1536x1872):
-# (state_name, clip_key, explicit_1idx_frames, mirror_h)
-# Note: `run_left_profile` is a true side-profile left-running cycle (`running-right` mirrors it).
 CODEX_V1_SPECS = [
-    ("idle", "idle", [3, 9, 17, 22, 27, 33], False),                                # 6f: open -> gentle blink -> open
-    ("running-right", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], True),  # 8f: side-profile run right
-    ("running-left", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], False),  # 8f: side-profile run left
-    ("waving", "waving", [44, 49, 55, 61], False),                                  # 4f: upbeat two-hand wave
-    ("jumping", "jumping", [55, 58, 61, 64, 60], False),                            # 5f: full-heart happy bounce
-    ("failed", "failed", [31, 34, 37, 40, 43, 46, 41, 36], False),                  # 8f: red X + cold sweat sigh
-    ("waiting", "waiting", [62, 66, 70, 74, 78, 70], False),                        # 6f: ? + floating thought bubbles
-    ("running", "running", [32, 38, 44, 50, 56, 44], False),                        # 6f: typing on laptop
-    ("review", "review", [54, 57, 60, 63, 65, 59], False),                          # 6f: glowing angel halo cheer
+    ("idle", "idle", [3, 9, 17, 22, 27, 33], False),
+    ("running-right", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], True),
+    ("running-left", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], False),
+    ("waving", "waving", [44, 49, 55, 61], False),
+    ("jumping", "jumping", [55, 58, 61, 64, 60], False),
+    ("failed", "failed", [31, 34, 37, 40, 43, 46, 41, 36], False),
+    ("waiting", "waiting", [62, 66, 70, 74, 78, 70], False),
+    ("running", "running", [32, 38, 44, 50, 56, 44], False),
+    ("review", "review", [54, 57, 60, 63, 65, 59], False),
 ]
 
 
-def download_upstream_clips(target_dir: Path) -> None:
+def download_upstream_clips(target_dir: Path, required_keys: set[str]) -> None:
     target_dir.mkdir(parents=True, exist_ok=True)
+    items = [(k, UPSTREAM_CLIPS[k]) for k in sorted(required_keys)]
 
     def _fetch(item: tuple[str, str]) -> tuple[str, int]:
         key, fname = item
@@ -101,7 +205,7 @@ def download_upstream_clips(target_dir: Path) -> None:
         return key, dst.stat().st_size
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        for key, size in pool.map(_fetch, UPSTREAM_CLIPS.items()):
+        for key, size in pool.map(_fetch, items):
             print(f"  fetched {key}.webm ({size // 1024} KB)")
 
 
@@ -131,30 +235,6 @@ def decode_clip_12fps(webm_path: Path, frame_dir: Path) -> list[Path]:
     return sorted(Path(p) for p in glob.glob(str(frame_dir / "f_*.png")))
 
 
-def build_frame_indices_and_durations(
-    mode: str, start_1idx: int, end_1idx: int, base_ms: int, turnaround_extra_ms: int, total_available: int
-) -> tuple[list[int], list[int]]:
-    lo = max(1, min(start_1idx, total_available))
-    hi = max(lo, min(end_1idx, total_available))
-    if mode == "pingpong" and hi > lo:
-        fwd = list(range(lo, hi + 1))
-        rev = list(range(hi - 1, lo, -1))
-        seq = fwd + rev
-        durations = [base_ms] * len(seq)
-        if turnaround_extra_ms > 0:
-            # Ease turnaround apex frames so reverse motion feels elastic instead of robotic
-            apex = len(fwd) - 1
-            durations[0] += turnaround_extra_ms
-            durations[apex] += turnaround_extra_ms
-            if apex - 1 > 0:
-                durations[apex - 1] += turnaround_extra_ms // 2
-            if apex + 1 < len(seq):
-                durations[apex + 1] += turnaround_extra_ms // 2
-        return [i - 1 for i in seq], durations
-    seq = list(range(lo, hi + 1))
-    return [i - 1 for i in seq], [base_ms] * len(seq)
-
-
 def render_clean_tile(
     frame_path: Path,
     tile_w: int,
@@ -169,12 +249,11 @@ def render_clean_tile(
         crop = ImageOps.mirror(crop)
 
     arr = np.array(crop)
-    # Remove faint VP9 alpha haze / semi-transparent edge dust so both dark and light themes stay crisp
+    # Remove faint VP9 alpha haze so edges stay crisp on dark and light backgrounds
     arr[arr[:, :, 3] < 20, 3] = 0
     arr[arr[:, :, 3] == 0, :3] = 0
     clean = Image.fromarray(arr, mode="RGBA")
 
-    # Fit inside (tile_w, tile_h - bottom_pad_px) preserving aspect ratio and anchoring feet near bottom
     target_w = tile_w
     target_h = tile_h - bottom_pad_px
     scale = min(target_w / clean.width, target_h / clean.height)
@@ -187,6 +266,64 @@ def render_clean_tile(
     oy = tile_h - bottom_pad_px - new_h
     tile.paste(resized, (ox, oy))
     return tile
+
+
+def blend_premultiplied(a: Image.Image, b: Image.Image, alpha: float = 0.5) -> Image.Image:
+    """Premultiplied-alpha crossfade between two RGBA tiles to prevent dark fringes."""
+    aa = np.asarray(a, dtype=np.float32) / 255.0
+    bb = np.asarray(b, dtype=np.float32) / 255.0
+    a_rgb = aa[:, :, :3] * aa[:, :, 3:4]
+    b_rgb = bb[:, :, :3] * bb[:, :, 3:4]
+    out_a = aa[:, :, 3:4] * (1.0 - alpha) + bb[:, :, 3:4] * alpha
+    out_rgb_pm = a_rgb * (1.0 - alpha) + b_rgb * alpha
+    out_rgb = np.where(out_a > 1e-4, out_rgb_pm / np.maximum(out_a, 1e-4), 0.0)
+    out = np.concatenate([np.clip(out_rgb, 0.0, 1.0), np.clip(out_a, 0.0, 1.0)], axis=2)
+    out_u8 = np.round(out * 255.0).astype(np.uint8)
+    out_u8[out_u8[:, :, 3] < 20, 3] = 0
+    out_u8[out_u8[:, :, 3] == 0, :3] = 0
+    return Image.fromarray(out_u8, mode="RGBA")
+
+
+def build_orca_row(
+    segments: list[tuple],
+    get_frames,
+    frame_size: int,
+) -> tuple[list[Image.Image], list[int]]:
+    # First resolve all concrete clip segments, remembering bridge placeholders
+    resolved: list[tuple[str, object]] = []
+    for seg in segments:
+        kind = seg[0]
+        if kind == "clip":
+            _, clip_key, f1s, durs, mirror = seg
+            files = get_frames(clip_key)
+            n = len(files)
+            tiles = [
+                render_clean_tile(files[max(0, min(f1 - 1, n - 1))], frame_size, frame_size, mirror=mirror)
+                for f1 in f1s
+            ]
+            resolved.append(("clip", (tiles, list(durs))))
+        elif kind in ("bridge", "wrap_bridge"):
+            resolved.append((kind, seg[1]))
+
+    out_tiles: list[Image.Image] = []
+    out_durs: list[int] = []
+    for idx, (kind, payload) in enumerate(resolved):
+        if kind == "clip":
+            tiles, durs = payload
+            out_tiles.extend(tiles)
+            out_durs.extend(durs)
+        elif kind == "bridge":
+            prev_tile = out_tiles[-1]
+            # Look ahead to first tile of next clip segment
+            next_tiles, _ = resolved[idx + 1][1]
+            out_tiles.append(blend_premultiplied(prev_tile, next_tiles[0], 0.5))
+            out_durs.append(int(payload))
+        elif kind == "wrap_bridge":
+            prev_tile = out_tiles[-1]
+            first_tile = out_tiles[0]
+            out_tiles.append(blend_premultiplied(prev_tile, first_tile, 0.5))
+            out_durs.append(int(payload))
+    return out_tiles, out_durs
 
 
 def validate_bundle(bundle_dir: Path, expected_size: tuple[int, int] | None = None) -> None:
@@ -207,12 +344,15 @@ def validate_bundle(bundle_dir: Path, expected_size: tuple[int, int] | None = No
             break
         pos = i + sz + (sz % 2)
 
+    assert width and height and width <= 8192 and height <= 8192, (
+        f"spritesheet {width}x{height} exceeds 8192px GPU texture safety bound"
+    )
     if expected_size is not None:
         assert (width, height) == expected_size, f"expected {expected_size}, got {(width, height)}"
 
     if "frame" in pet_json and "animations" in pet_json:
         fw, fh = pet_json["frame"]["width"], pet_json["frame"]["height"]
-        assert width and height and width % fw == 0 and height % fh == 0, (
+        assert width % fw == 0 and height % fh == 0, (
             f"spritesheet {width}x{height} is not divisible by {fw}x{fh}"
         )
         cols, rows = width // fw, height // fh
@@ -230,9 +370,10 @@ def validate_bundle(bundle_dir: Path, expected_size: tuple[int, int] | None = No
 def generate_repo_media(
     orca_rows: dict[str, tuple[list[Image.Image], list[int]]],
     media_dir: Path,
+    standalone_dir: Path | None = None,
 ) -> None:
     media_dir.mkdir(parents=True, exist_ok=True)
-    # 1. Animated WebP preview of idle
+    # 1. Animated WebP preview of multi-act idle!
     idle_tiles, idle_durs = orca_rows["idle"]
     idle_tiles[0].save(
         media_dir / "preview.webp",
@@ -244,53 +385,59 @@ def generate_repo_media(
         quality=90,
         method=4,
     )
+    if standalone_dir is not None:
+        standalone_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(media_dir / "preview.webp", standalone_dir / "idle.webp")
 
-    # 2. 3x3 moods grid preview
-    grid_items = [
-        ("idle", "idle · 待机呼吸"),
-        ("running", "running · 写代码"),
-        ("waiting", "waiting · 思考冒泡"),
-        ("review", "review · 光环庆祝"),
-        ("jumping", "jumping · 悬停爱心"),
-        ("waving", "waving · 元气招手"),
-        ("running-right", "running-right · 右拖"),
-        ("running-left", "running-left · 左拖"),
-        ("failed", "failed · 报错叹气"),
+    # 2. 4x3 showcase grid (showing ALL 9 states + 3 bonus acts!)
+    showcase = [
+        ("idle · 呼吸眨眼", orca_rows["idle"][0][0]),
+        ("idle · 吐泡泡", orca_rows["idle"][0][13]),
+        ("idle · 撸橘猫", orca_rows["idle"][0][28]),
+        ("idle · 伸懒腰", orca_rows["idle"][0][39]),
+        ("running · 敲代码", orca_rows["running"][0][10]),
+        ("running · 炫 Token", orca_rows["running"][0][35]),
+        ("waiting · 思考泡泡", orca_rows["waiting"][0][15]),
+        ("review · 光环庆祝", orca_rows["review"][0][10]),
+        ("review · 放烟花", orca_rows["review"][0][32]),
+        ("jumping · 红心跃动", orca_rows["jumping"][0][12]),
+        ("jumping · 害羞脸红", orca_rows["jumping"][0][30]),
+        ("run · 侧身左右跑", orca_rows["running-right"][0][4]),
     ]
-    cw, ch = 220, 236
-    pad = 16
-    grid = Image.new("RGBA", (3 * cw + 4 * pad, 3 * ch + 4 * pad), (24, 24, 27, 255))
+    cw, ch = 200, 214
+    pad = 14
+    grid = Image.new("RGBA", (4 * cw + 5 * pad, 3 * ch + 4 * pad), (24, 24, 27, 255))
     draw = ImageDraw.Draw(grid)
-    for idx, (state, label) in enumerate(grid_items):
-        r, c = divmod(idx, 3)
+    for idx, (label, tile) in enumerate(showcase):
+        r, c = divmod(idx, 4)
         x0 = pad + c * (cw + pad)
         y0 = pad + r * (ch + pad)
         draw.rounded_rectangle(
             (x0, y0, x0 + cw, y0 + ch), radius=14, fill=(32, 33, 38, 255), outline=(56, 58, 68, 255), width=1
         )
-        tiles, _ = orca_rows[state]
-        # Pick representative peak frame (hero pose with open eyes / bright props)
-        rep = tiles[0] if state in ("idle", "running", "waving") else tiles[len(tiles) // 4]
-        grid.alpha_composite(rep, (x0 + (cw - rep.width) // 2, y0 + 8))
-        draw.text((x0 + 14, y0 + ch - 24), state, fill=(228, 228, 234, 255))
+        grid.alpha_composite(tile, (x0 + (cw - tile.width) // 2, y0 + 6))
+        # Draw concise ASCII state tag so default bitmap font renders cleanly
+        tag = label.split("·")[0].strip()
+        sub = ["blink", "bubbles", "pet-cat", "stretch", "coding", "eat-token", "thinking", "halo", "fireworks", "hearts", "shy", "side-run"][idx]
+        draw.text((x0 + 12, y0 + ch - 22), f"{tag}: {sub}", fill=(228, 228, 234, 255))
     grid.convert("RGB").save(media_dir / "moods.png", optimize=True)
     print(f"Updated media previews in {media_dir}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build 大肥鱼 .codex-pet bundle")
+    parser = argparse.ArgumentParser(description="Build 大肥鱼 .codex-pet bundle (v1.2.0)")
     parser.add_argument("--input-dir", type=Path, help="Folder containing <key>.webm source clips")
     parser.add_argument("--decoded-dir", type=Path, help="Optional folder of pre-decoded 12fps PNGs (<clip>/f_0001.png)")
     parser.add_argument(
         "--download-upstream",
         action="store_true",
-        help="Download MIT source clips from PC2005-cloud/dsh-pet",
+        help="Download upstream transparent clips from PC2005-cloud/dsh-pet",
     )
     parser.add_argument(
         "--format",
         choices=["orca", "codex-v1"],
         default="orca",
-        help="Output spritesheet contract: 'orca' (smooth high-FPS 200x200) or 'codex-v1' (standard 1536x1872)",
+        help="Output spritesheet contract: 'orca' (default 180x180 multi-act) or 'codex-v1' (standard 1536x1872)",
     )
     parser.add_argument(
         "--output-dir",
@@ -299,16 +446,22 @@ def main() -> None:
         help="Destination .codex-pet folder",
     )
     parser.add_argument("--pet-id", type=str, default="dafeiyu", help="pet.json id field")
-    parser.add_argument("--frame-size", type=int, default=200, help="Square frame size in px for orca format (default: 200)")
-    parser.add_argument("--media-dir", type=Path, help="Optional directory to also regenerate preview.webp & moods.png")
+    parser.add_argument("--frame-size", type=int, default=180, help="Square frame size in px for orca format (default: 180)")
+    parser.add_argument("--media-dir", type=Path, help="Optional directory to regenerate preview.webp & moods.png")
+    parser.add_argument("--standalone-dir", type=Path, help="Optional directory to also refresh standalone/idle.webp")
     args = parser.parse_args()
+
+    if args.format == "codex-v1":
+        required_keys = {clip_key for _, clip_key, _, _ in CODEX_V1_SPECS}
+    else:
+        required_keys = {seg[1] for _, segs in ORCA_V12_ROWS for seg in segs if seg[0] == "clip"}
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         webm_dir = args.input_dir or (tmp_path / "webms")
         if args.download_upstream and not args.decoded_dir:
-            print("Downloading MIT source clips from PC2005-cloud/dsh-pet...")
-            download_upstream_clips(webm_dir)
+            print(f"Downloading {len(required_keys)} upstream clips from PC2005-cloud/dsh-pet...")
+            download_upstream_clips(webm_dir, required_keys)
 
         decoded_cache: dict[str, list[Path]] = {}
 
@@ -344,7 +497,7 @@ def main() -> None:
             pet_json = {
                 "id": args.pet_id,
                 "displayName": "大肥鱼",
-                "description": "大肥鱼 9 态响应式桌宠包（标准 V1 图集），基于开源社区素材改编，统一站姿基线与平滑循环。",
+                "description": "大肥鱼 Q 版 9 态桌宠（V1 标准图集），含侧身左右奔跑、敲代码、思考冒泡、光环庆祝、满屏红心跃动与报错叹气等动作。",
                 "spriteVersionNumber": 1,
                 "spritesheetPath": "spritesheet.webp",
             }
@@ -354,16 +507,14 @@ def main() -> None:
             validate_bundle(args.output_dir, expected_size=(1536, 1872))
         else:
             row_tiles: list[tuple[str, list[Image.Image], list[int]]] = []
-            for state, clip_key, mode, s1, e1, base_ms, extra_ms, mirror in ORCA_ROW_SPECS:
-                files = get_frames(clip_key)
-                idxs, durs = build_frame_indices_and_durations(mode, s1, e1, base_ms, extra_ms, len(files))
-                print(
-                    f"Packing Orca [{state:13s}] <- {clip_key:7s} ({mode:8s} f{s1}..f{e1}, {len(idxs)}f, base={base_ms}ms, mirror={mirror})"
-                )
-                tiles = [render_clean_tile(files[i], args.frame_size, args.frame_size, mirror=mirror) for i in idxs]
+            for state, segs in ORCA_V12_ROWS:
+                tiles, durs = build_orca_row(segs, get_frames, args.frame_size)
+                total_s = sum(durs) / 1000.0
+                print(f"Packing Orca v1.2 [{state:13s}] -> {len(tiles):2d} frames ({total_s:.2f}s)")
                 row_tiles.append((state, tiles, durs))
 
             cols = max(len(t) for _, t, _ in row_tiles)
+            assert cols * args.frame_size <= 8192, f"sheet width {cols * args.frame_size} > 8192"
             sheet = Image.new("RGBA", (cols * args.frame_size, len(row_tiles) * args.frame_size), (0, 0, 0, 0))
             animations: dict[str, dict] = {}
             orca_rows_map: dict[str, tuple[list[Image.Image], list[int]]] = {}
@@ -382,8 +533,8 @@ def main() -> None:
                 "id": args.pet_id,
                 "displayName": "大肥鱼",
                 "description": (
-                    "大肥鱼 9 态响应式桌宠包（适配 Orca / Codex），改编自 PC2005-cloud/dsh-pet（代码 MIT，形象 CC BY-NC-SA 4.0），"
-                    "统一基线防跳帧、1.0× 原速无缝循环与平滑过渡。"
+                    "大肥鱼 9 态多幕小剧场桌宠包 v1.2（适配 Orca / Codex）：含吐泡泡、撸猫、伸懒腰、敲代码炫 Token、"
+                    "光环+烟花庆祝、红心+害羞悬停与齐平基线侧身奔跑；180×180 原生整数倍防锯齿与中性起手平滑过渡。"
                 ),
                 "spritesheetPath": "spritesheet.webp",
                 "frame": {"width": args.frame_size, "height": args.frame_size},
@@ -396,7 +547,7 @@ def main() -> None:
             )
             validate_bundle(args.output_dir)
             if args.media_dir:
-                generate_repo_media(orca_rows_map, args.media_dir)
+                generate_repo_media(orca_rows_map, args.media_dir, args.standalone_dir)
 
 
 if __name__ == "__main__":
