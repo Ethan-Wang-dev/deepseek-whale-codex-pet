@@ -184,7 +184,7 @@ CODEX_V1_SPECS = [
     ("running-right", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], True),
     ("running-left", "run_left_profile", [28, 29, 30, 31, 32, 33, 34, 35], False),
     ("waving", "waving", [44, 49, 55, 61], False),
-    ("jumping", "jumping", [55, 58, 61, 64, 60], False),
+    ("jumping", "jumping", [50, 52, 54, 55, 52], False),
     ("failed", "failed", [31, 34, 37, 40, 43, 46, 41, 36], False),
     ("waiting", "waiting", [62, 66, 70, 74, 78, 70], False),
     ("running", "running", [32, 38, 44, 50, 56, 44], False),
